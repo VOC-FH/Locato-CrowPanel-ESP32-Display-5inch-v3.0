@@ -1,16 +1,16 @@
 #include <PCA9557.h>
 #include <lvgl.h>
-//#include <Crowbits_DHT20.h>
 #include <SPI.h>
-// #include <Adafruit_GFX.h>
+// #include <Adafruit_GFX.h> // Alternative
 
 #include <LovyanGFX.hpp>
 #include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
 #include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
+
+//UI
 #include "ui.h"
 
-#define TFT_BL 2
-
+#define TFT_BL 2 // Pin controlling the backlight of the display
 
 class LGFX : public lgfx::LGFX_Device
 {
@@ -21,8 +21,6 @@ public:
 
   LGFX(void)
   {
-
-
     {
       auto cfg = _bus_instance.config();
       cfg.panel = &_panel_instance;
@@ -68,7 +66,7 @@ public:
 
       _bus_instance.config(cfg);
     }
-            {
+    {
       auto cfg = _panel_instance.config();
       cfg.memory_width  = 800;
       cfg.memory_height = 480;
@@ -80,17 +78,12 @@ public:
     }
     _panel_instance.setBus(&_bus_instance);
     setPanel(&_panel_instance);
-
   }
 };
 
-
 LGFX lcd;
 
-//UI
-
 int led;
-// Crowbits_DHT20 dht20;
 SPIClass& spi = SPI;
 
 
@@ -98,7 +91,6 @@ SPIClass& spi = SPI;
    Please config the touch panel in touch.h
  ******************************************************************************/
 #include "touch.h"
-
 
 /* Change to your screen resolution */
 static uint32_t screenWidth;
@@ -114,7 +106,8 @@ void my_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *color
 
   uint32_t w = (area->x2 - area->x1 + 1);
   uint32_t h = (area->y2 - area->y1 + 1);
-/*
+
+/* Produces much debug output. Thus disabled
   Serial.print("flush: x1=");
   Serial.print(area->x1);
   Serial.print(" y1=");
@@ -124,7 +117,8 @@ void my_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *color
   Serial.print(" h=");
   Serial.println(h);
 */
-//#define NON_DMA
+
+// #define NON_DMA
 #ifdef NON_DMA
   lcd.startWrite();
   lcd.pushImage(
@@ -136,7 +130,6 @@ void my_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *color
   );
   lcd.endWrite();
 #else // NON_DMA
-  //lcd.fillScreen(TFT_WHITE);
 #if (LV_COLOR_16_SWAP != 0)
   lcd.pushImageDMA(area->x1, area->y1, w, h,(lgfx::rgb565_t*)&color_p->full);
 #else
@@ -176,12 +169,15 @@ void my_touchpad_read(lv_indev_drv_t *indev_driver, lv_indev_data_t *data)
   }
   delay(15);
 }
+
 PCA9557 Out;
+
 void setup()
 {
   
   Serial.begin(9600);
-  // Serial.println("LVGL Widgets Demo");
+  Serial.println("LVGL Widgets Demo");
+
   Wire.begin(19, 20);
   Out.reset();
   Out.setMode(IO_OUTPUT);  //设置为输出模式
@@ -192,11 +188,13 @@ void setup()
   Out.setState(IO0, IO_HIGH);
   delay(100);
   Out.setMode(IO1, IO_INPUT);
-//  dht20.begin(); // Do not use DHT20 (temperature und humidity sensor). Data in loop are fake.
   
+  // LED Pin (currently no LED connected to display)
+  pinMode(38, OUTPUT);
+  digitalWrite(38, LOW);
+
   // Init Display
   lcd.begin();
-  lcd.setColorDepth(16);
   lcd.fillScreen(TFT_BLACK);
 
   delay(200);
@@ -209,9 +207,10 @@ void setup()
   screenHeight = lcd.height();
 
   lv_disp_draw_buf_init(&draw_buf, disp_draw_buf, NULL, screenWidth * screenHeight / 10);
-  //  lv_disp_draw_buf_init(&draw_buf, disp_draw_buf, NULL, 480 * 272 / 10);
+
   /* Initialize the display */
   lv_disp_drv_init(&disp_drv);
+  
   /* Change the following line to your display resolution */
   disp_drv.hor_res = screenWidth;
   disp_drv.ver_res = screenHeight;
@@ -225,39 +224,33 @@ void setup()
   indev_drv.type = LV_INDEV_TYPE_POINTER;
   indev_drv.read_cb = my_touchpad_read;
   lv_indev_drv_register(&indev_drv);
-#ifdef TFT_BL
-  pinMode(TFT_BL, OUTPUT);
-  digitalWrite(TFT_BL, HIGH);
-#endif
-  ui_init();//开机UI界面
 
-#ifdef TFT_BL
-  pinMode(TFT_BL, OUTPUT);
-  digitalWrite(TFT_BL, HIGH);
-#endif
+  ui_init(); // Initialize UI
 
   lv_timer_handler();
 
+  // Turn the backlight on
+  pinMode(TFT_BL, OUTPUT);
+  digitalWrite(TFT_BL, HIGH);
+
   Serial.println( "Setup done" );
-
-  Serial.println("ScreenWidth:" );
-  Serial.println(screenWidth);
-  Serial.println("ScreenHeight:" );
-  Serial.println(screenHeight);
-
-  Serial.println( "Setup done final" );
-
 }
 
 void loop()
 {
   char DHT_buffer[6];
-  int a = 22; // (int)dht20.getTemperature();
-  int b = 43; // (int)dht20.getHumidity();
-  snprintf(DHT_buffer, sizeof(DHT_buffer), "%d", a);
+  int temperature = 22;
+  int humidity = 43;
+  snprintf(DHT_buffer, sizeof(DHT_buffer), "%d", temperature);
   lv_label_set_text(ui_Label1, DHT_buffer);
-  snprintf(DHT_buffer, sizeof(DHT_buffer), "%d", b);
+  snprintf(DHT_buffer, sizeof(DHT_buffer), "%d", humidity);
   lv_label_set_text(ui_Label2, DHT_buffer);
+
+  if(led == 1) {
+    digitalWrite(38, HIGH);
+  } else if(led == 0) {
+    digitalWrite(38, LOW);
+  }
 
   lv_timer_handler(); /* let the GUI do its work */
   delay( 5 );
